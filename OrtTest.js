@@ -8,7 +8,7 @@ import ImageResizer from 'react-native-image-resizer';
 // import {intersection} from 'rectangle-overlap';
 import { ActivityIndicator, View, useWindowDimensions } from "react-native";
 
-const OnnxModelPath = "./assets/onnxmodel/fish_yolov5s_320.onnx"
+const OnnxModelPath = "./assets/onnxmodel/fish_yolov5s_320_new.onnx"
 const ImagePath = "./assets/sample_imgs/yellowfin-tuna.jpg";
 const OutPath = "./assets/sample_imgs/out.jpg";
 
@@ -37,13 +37,13 @@ async function ortTest() {
     const modelUri = assets[0].localUri;
     const session = await ort.InferenceSession.create(modelUri, create_option);
 
-
+    console.log("session.inputNames", session.inputNames);
+    console.log("session.outputNames", session.outputNames);
 
     const image_assets = await Asset.loadAsync(require(ImagePath));
     const imageUri = image_assets[0].localUri;
 
-    
-    const manipResult = await ImageResizer.createResizedImage(imageUri, 
+    const manipResult = await ImageResizer.createResizedImage(imageUri,
       320, 320, "JPEG", 100, 0, null, false, {mode: 'stretch'}).then(
         (response) => {
           return response.uri;
@@ -64,14 +64,52 @@ async function ortTest() {
     const bufferB = tensorB.dataSync().buffer
     const floatData = new Float32Array(bufferB);
 
+    console.log("preprocessing", {
+      modelPath: OnnxModelPath,
+      modelUri,
+      imageUri,
+      resizedImageUri: manipResult,
+      imageBase64Length: imageB64.length,
+      imageBufferBytes: imageBuffer.byteLength,
+      imageDataLength: imageData.length,
+      decodedImageShape: imageTensor.shape,
+      transposedShape: tensorA.shape,
+      normalizedShape: tensorB.shape,
+      floatDataLength: floatData.length,
+      floatDataSample: Array.from(floatData.slice(0, 12)),
+    });
+
+    const inputName = session.inputNames?.[0] || "images";
+    const outputName = session.outputNames?.[0] || "output0";
     const feeds = {
-      Input: new ort.Tensor('float32', floatData, [1, 3, 320, 320])
+      [inputName]: new ort.Tensor('float32', floatData, [1, 3, 320, 320])
     };
 
+    console.log("feed object", {
+      inputName,
+      tensorType: "float32",
+      dims: [1, 3, 320, 320],
+      elementCount: floatData.length,
+      sample: Array.from(floatData.slice(0, 12)),
+    });
 
     const run_option = createRunOptions();
     const pred = await session.run(feeds, run_option); // specify options
-    const result = post_process(pred.Output.data);
+    const outputTensor = Array.isArray(pred)
+      ? pred[0]
+      : pred?.[outputName] || pred?.[Object.keys(pred)[0]];
+
+    if (!outputTensor) {
+      throw new Error(`No ONNX output tensor found for ${outputName}`);
+    }
+
+    console.log("onnx output", {
+      outputName,
+      shape: outputTensor.dims || outputTensor.shape,
+      dataLength: outputTensor.data?.length || outputTensor.dataSync?.()?.length || 0,
+    });
+
+    const result = post_process(outputTensor.data);
 
     console.log("result", result);
 
