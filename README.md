@@ -1,6 +1,20 @@
 
 # TrACE.AI Beta App
 
+> **Backend note (July 2026):** the app now uses **Supabase** instead of
+> Firebase for catch data uploads (config: `src/config/supabase.config.js`).
+> See `DEVELOPER_SUMMARY.md` sections 5-10 for the migration details, bug
+> fixes, and current build instructions.
+
+## Building the release APK
+
+```powershell
+$env:NODE_OPTIONS = "--openssl-legacy-provider"   # required on modern Node
+cd android
+.\gradlew.bat assembleRelease
+# output: android\app\build\outputs\apk\release\app-release.apk
+```
+
 ## How to run the app
 
 > **IMPORTANT!** If you're migrating from the previous Expo managed workflow, it is recommended to clone this repository in a separate folder before following the steps below, as the file structure for the ejected project is drastically different from the managed workflow and thus likely to cause breaking changes.
